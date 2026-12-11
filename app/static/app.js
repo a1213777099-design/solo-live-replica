@@ -11,6 +11,7 @@ const state = {
   settings: null,
   voices: [],
   devices: [],
+  aliyunLoaded: false,
 };
 
 const SEGMENT_PATTERN = /[，,、；;\n]+/;
@@ -350,6 +351,75 @@ async function loadSettings() {
   applySettings();
 }
 
+// ---- aliyun cloned voices --------------------------------------------
+async function loadAliyunVoices() {
+  try {
+    const data = await api('GET', '/api/aliyun/voices');
+    renderAliyunVoices(data.voices || []);
+  } catch (error) {
+    /* engine may not be aliyun yet */
+  }
+}
+
+function renderAliyunVoices(voices) {
+  const list = $('aliyun-voice-list');
+  list.innerHTML = '';
+  voices.forEach((voice) => {
+    const li = document.createElement('li');
+    const tag = document.createElement('span');
+    tag.className = 'tag ' + (voice.source === 'managed' ? 'ok' : '');
+    tag.textContent = voice.source === 'managed' ? '克隆' : '配置';
+    const name = document.createElement('span');
+    name.textContent = ` ${voice.name} `;
+    const id = document.createElement('span');
+    id.className = 'meta';
+    id.textContent = voice.id;
+    li.append(tag, name, id);
+    if (voice.source === 'managed') {
+      const remove = document.createElement('button');
+      remove.textContent = '删除';
+      remove.style.float = 'right';
+      remove.onclick = async () => {
+        try {
+          await api('DELETE', `/api/aliyun/voices/${encodeURIComponent(voice.id)}`);
+          await loadAliyunVoices();
+          await loadVoices();
+          await loadSettings();
+          toast('音色已删除');
+        } catch (error) {
+          toast(error.message, true);
+        }
+      };
+      li.appendChild(remove);
+    }
+    list.appendChild(li);
+  });
+  if (!voices.length) {
+    const empty = document.createElement('li');
+    empty.className = 'meta';
+    empty.textContent = '还没有克隆音色：先在 Voice Studio 控制台克隆，再把音色 ID 粘贴到上方';
+    list.appendChild(empty);
+  }
+}
+
+async function addAliyunVoice() {
+  const id = $('aliyun-voice-id').value.trim();
+  const name = $('aliyun-voice-name').value.trim();
+  if (!id) return toast('请粘贴音色 ID', true);
+  toast('正在用该音色合成验证，需要几秒钟…');
+  try {
+    await api('POST', '/api/aliyun/voices', { id, name });
+    $('aliyun-voice-id').value = '';
+    $('aliyun-voice-name').value = '';
+    await loadAliyunVoices();
+    await loadVoices();
+    await loadSettings();
+    toast('音色已添加，可在上方音色下拉中选择');
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
 function applySettings() {
   const settings = state.settings;
   const voiceSelect = $('voice-select');
@@ -580,6 +650,7 @@ function renderEngine(engine) {
     ready: ['语音引擎：就绪', 'ok'],
     loading: ['语音引擎：模型加载中', 'warn'],
     stopped: ['语音引擎：未启动', ''],
+    unconfigured: ['语音引擎：未配置', 'warn'],
     error: ['语音引擎：异常', 'bad'],
   };
   const [text, cls] = map[engine.state] || ['语音引擎：未知', ''];
@@ -589,6 +660,13 @@ function renderEngine(engine) {
   const message = engine.message + (engine.last_error ? `｜最近错误：${engine.last_error}` : '');
   $('engine-message').textContent = message;
   $('engine-message').classList.toggle('error', engine.state === 'error');
+
+  const aliyun = engine.kind === 'aliyun';
+  $('aliyun-voice-panel').classList.toggle('hidden', !aliyun);
+  if (aliyun && !state.aliyunLoaded) {
+    state.aliyunLoaded = true;
+    loadAliyunVoices();
+  }
 }
 
 function renderQueue(queue) {
@@ -664,6 +742,7 @@ function bind() {
   $('reader-stop').onclick = stopReader;
 
   $('settings-save').onclick = saveSettings;
+  $('aliyun-voice-add').onclick = addAliyunVoice;
   $('option-speed').oninput = syncOptionLabels;
   $('option-steps').oninput = syncOptionLabels;
   $('option-volume').oninput = syncOptionLabels;

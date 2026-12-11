@@ -139,6 +139,19 @@
         </div>
         <p class="hint" id="engine-message"></p>
 
+        <div id="aliyun-voice-panel" class="hidden">
+          <h3>阿里云克隆音色</h3>
+          <p class="hint">
+            在 Voice Studio 控制台「音色克隆」上传参考音频创建音色后，到「音色管理」复制音色 ID 粘贴到下方，验证通过即可在上方音色下拉中选择。
+          </p>
+          <div class="row">
+            <input id="aliyun-voice-id" type="text" placeholder="音色 ID（UUID 形式）" />
+            <input id="aliyun-voice-name" type="text" placeholder="备注名（可选）" />
+            <button id="aliyun-voice-add">添加并验证</button>
+          </div>
+          <ul class="list" id="aliyun-voice-list"></ul>
+        </div>
+
         <label class="field">
           <span>语速 <b id="speed-value">1.00</b></span>
           <input id="option-speed" type="range" min="0.75" max="1.35" step="0.05" value="1" />
