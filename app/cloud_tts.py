@@ -28,6 +28,10 @@ class CloudTtsEngine:
             return "未安装在线语音库 edge-tts，请在 .venv 中执行 pip install edge-tts"
         return ""
 
+    @property
+    def default_voice(self) -> str:
+        return DEFAULT_VOICE
+
     async def list_voices(self) -> list[dict[str, object]]:
         async with self._lock:
             if self._voices and time.time() - self._voices_at < VOICE_LIST_TTL:

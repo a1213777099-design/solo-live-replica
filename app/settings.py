@@ -22,9 +22,11 @@ def _config_file() -> Path:
 
 def _read_config() -> dict:
     path = _config_file()
-    if not path.is_file():
-        return {}
-    return json.loads(path.read_text(encoding="utf-8"))
+    config = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    secrets_path = path.with_name("secrets.json")
+    if secrets_path.is_file():
+        config.update(json.loads(secrets_path.read_text(encoding="utf-8")))
+    return config
 
 
 def _first_existing(paths: tuple[str, ...]) -> str:
@@ -32,6 +34,18 @@ def _first_existing(paths: tuple[str, ...]) -> str:
         if Path(candidate).is_file():
             return candidate
     return ""
+
+
+def _aliyun_voices(config: dict) -> list[dict[str, str]]:
+    voices = [
+        {"id": str(item["id"]), "name": str(item.get("name") or item["id"])}
+        for item in config.get("aliyun_voices") or []
+        if isinstance(item, dict) and item.get("id")
+    ]
+    default = str(config.get("aliyun_voice", ""))
+    if default and not any(voice["id"] == default for voice in voices):
+        voices.insert(0, {"id": default, "name": default})
+    return voices
 
 
 @dataclass(frozen=True)
@@ -46,6 +60,10 @@ class Settings:
     indextts_model_dir: str
     indextts_port: int
     system_voice_dir: str
+    aliyun_api_key: str
+    aliyun_voice: str
+    aliyun_voices: list[dict[str, str]]
+    aliyun_model: str
     data_dir: Path
 
     @property
@@ -87,5 +105,9 @@ def load_settings() -> Settings:
         indextts_model_dir=str(config.get("indextts_model_dir", "")),
         indextts_port=int(config.get("indextts_port", 5011)),
         system_voice_dir=str(config.get("system_voice_dir", "")),
+        aliyun_api_key=str(os.getenv("SOLOCLONE_ALIYUN_API_KEY") or config.get("aliyun_api_key", "")),
+        aliyun_voice=str(config.get("aliyun_voice", "")),
+        aliyun_voices=_aliyun_voices(config),
+        aliyun_model=str(config.get("aliyun_model", "")),
         data_dir=data_dir,
     )

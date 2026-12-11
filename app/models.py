@@ -62,6 +62,11 @@ class DeviceTestRequest(BaseModel):
     device: str = ""
 
 
+class AliyunVoiceRequest(BaseModel):
+    id: str
+    name: str = ""
+
+
 class PresetReply(BaseModel):
     keyword: str
     reply: str
