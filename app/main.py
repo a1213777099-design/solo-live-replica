@@ -10,11 +10,13 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import audio_out, cloud_tts, voices
+from . import audio_out, voices
+from .aliyun_tts import AliyunTtsEngine
 from .cloud_tts import CloudTtsEngine
 from .douyin_collector import DouyinCollector
 from .live_reply import LiveReplyManager
 from .models import (
+    AliyunVoiceRequest,
     AppSettings,
     ConnectRequest,
     DeviceTestRequest,
@@ -36,8 +38,13 @@ LIVE_REPLY_QUALITY_CAP = 8
 class AppContext:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
-        self.cloud = settings.tts_engine == "cloud"
-        self.engine = CloudTtsEngine() if self.cloud else IndexTtsEngine(settings)
+        self.online = settings.tts_engine in {"cloud", "aliyun"}
+        if settings.tts_engine == "aliyun":
+            self.engine = AliyunTtsEngine(settings)
+        elif settings.tts_engine == "cloud":
+            self.engine = CloudTtsEngine()
+        else:
+            self.engine = IndexTtsEngine(settings)
         self.queue = SpeechQueue(self.engine, settings.tts_dir)
         self.scripts = ScriptsStore(settings.scripts_file)
         self.app_settings = self._load_app_settings()
@@ -59,9 +66,9 @@ class AppContext:
         return model
 
     def _ensure_voice(self, model: AppSettings) -> None:
-        if self.cloud:
+        if self.online:
             if not model.voice_id or model.voice_id == voices.CUSTOM_VOICE_ID:
-                model.voice_id = cloud_tts.DEFAULT_VOICE
+                model.voice_id = self.engine.default_voice
             return
         if model.voice_id == voices.CUSTOM_VOICE_ID and model.custom_reference:
             return
@@ -72,7 +79,7 @@ class AppContext:
 
     def save_app_settings(self, model: AppSettings) -> AppSettings:
         if model.voice_id == voices.CUSTOM_VOICE_ID:
-            if self.cloud:
+            if self.online:
                 raise HTTPException(400, "在线音色不支持自定义参考音频，请选择在线音色")
             if not model.custom_reference or not Path(model.custom_reference).is_file():
                 raise HTTPException(400, "自定义参考音频不存在，请先选择有效的音频文件")
@@ -80,15 +87,18 @@ class AppContext:
         if not model.voice_id:
             raise HTTPException(400, "没有可用音色，请检查 config.json 的 system_voice_dir")
         self.app_settings = model
-        path = self.settings.settings_file
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(model.model_dump_json(indent=2), encoding="utf-8")
+        self._persist_app_settings()
         return model
 
+    def _persist_app_settings(self) -> None:
+        path = self.settings.settings_file
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(self.app_settings.model_dump_json(indent=2), encoding="utf-8")
+
     def resolve_voice(self, voice_id: str) -> str:
-        if self.cloud:
+        if self.online:
             if not voice_id:
-                return cloud_tts.DEFAULT_VOICE
+                return self.engine.default_voice
             if not self.engine.is_known_voice(voice_id):
                 raise HTTPException(400, "所选在线音色不存在，请重新选择音色")
             return voice_id
@@ -195,7 +205,7 @@ async def update_settings(payload: AppSettings) -> dict:
 
 @app.get("/api/voices")
 async def read_voices() -> dict:
-    if ctx.cloud:
+    if ctx.online:
         try:
             return {"voices": await ctx.engine.list_voices(), "directory": ""}
         except Exception as exc:
@@ -204,6 +214,44 @@ async def read_voices() -> dict:
         "voices": voices.list_system_voices(settings.system_voice_dir),
         "directory": settings.system_voice_dir,
     }
+
+
+# ---- aliyun cloned voices --------------------------------------------
+def _require_aliyun_engine() -> AliyunTtsEngine:
+    if not isinstance(ctx.engine, AliyunTtsEngine):
+        raise HTTPException(400, "当前语音引擎不是阿里云语音（config.json 的 tts_engine 需为 aliyun）")
+    return ctx.engine
+
+
+@app.get("/api/aliyun/voices")
+async def read_aliyun_voices() -> dict:
+    return {"voices": _require_aliyun_engine().all_voices()}
+
+
+@app.post("/api/aliyun/voices")
+async def add_aliyun_voice(payload: AliyunVoiceRequest) -> dict:
+    engine = _require_aliyun_engine()
+    try:
+        voice = await engine.add_voice(payload.id, payload.name)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if not ctx.app_settings.voice_id or ctx.app_settings.voice_id == voices.CUSTOM_VOICE_ID:
+        ctx._ensure_voice(ctx.app_settings)
+        ctx._persist_app_settings()
+    return voice
+
+
+@app.delete("/api/aliyun/voices/{voice_id}")
+async def delete_aliyun_voice(voice_id: str) -> dict:
+    try:
+        _require_aliyun_engine().remove_voice(voice_id)
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if ctx.app_settings.voice_id == voice_id:
+        ctx.app_settings.voice_id = ""
+        ctx._ensure_voice(ctx.app_settings)
+        ctx._persist_app_settings()
+    return {"deleted": 1}
 
 
 @app.get("/api/devices")
