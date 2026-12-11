@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SOLO直播 · 复刻版</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">SOLO直播<span>复刻版</span></div>
+      <div class="badges">
+        <span class="badge" id="engine-badge">语音引擎：检测中</span>
+        <span class="badge" id="live-badge">直播间：未连接</span>
+        <span class="badge" id="reply-badge">自动回复：未启动</span>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="panel" id="live-panel">
+        <h2>直播间连接</h2>
+        <div class="row">
+          <input id="live-url" type="text" placeholder="粘贴抖音直播间链接，例如 https://live.douyin.com/123456789" />
+        </div>
+        <div class="row">
+          <button id="live-connect" class="primary">连接直播间</button>
+          <button id="live-disconnect">断开</button>
+          <label class="inline"><input id="live-visible" type="checkbox" checked /> 显示浏览器窗口</label>
+        </div>
+        <div class="status-grid" id="live-status">
+          <div><span>页面状态</span><b id="live-state">-</b></div>
+          <div><span>房间号</span><b id="live-room">-</b></div>
+          <div><span>已收弹幕</span><b id="live-received">0</b></div>
+        </div>
+        <p class="hint" id="live-error"></p>
+
+        <h2>自动回复</h2>
+        <div class="row">
+          <button id="reply-toggle" class="primary">启动自动回复</button>
+          <label class="inline"><input id="reply-enabled" type="checkbox" checked /> 启用规则</label>
+        </div>
+        <div class="row">
+          <label class="field">
+            <span>节奏</span>
+            <select id="reply-rhythm">
+              <option value="calm">安静（间隔 10 秒）</option>
+              <option value="low_comment_active">低活跃（间隔 3 秒）</option>
+              <option value="high_comment_selective">高活跃（间隔 8 秒，同观众 30 秒）</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>队列策略</span>
+            <select id="reply-flow">
+              <option value="skip">队列满则丢弃</option>
+              <option value="queue">允许排队</option>
+            </select>
+          </label>
+          <label class="field small">
+            <span>队列上限</span>
+            <input id="reply-queue-size" type="number" min="1" max="10" value="1" />
+          </label>
+        </div>
+        <div class="row">
+          <label class="inline"><input id="reply-mention" type="checkbox" checked /> 播报观众昵称</label>
+          <label class="field small">
+            <span>回复字数上限</span>
+            <input id="reply-max-chars" type="number" min="8" max="120" value="36" />
+          </label>
+          <button id="reply-save">保存规则</button>
+        </div>
+
+        <h3>关键词预设</h3>
+        <div class="row">
+          <input id="preset-keyword" type="text" placeholder="关键词，例如 多少钱" />
+          <input id="preset-reply" type="text" placeholder="播报内容" />
+          <button id="preset-add">添加</button>
+        </div>
+        <ul class="list" id="preset-list"></ul>
+
+        <h3>弹幕与回复</h3>
+        <ul class="list events" id="event-list"></ul>
+      </section>
+
+      <section class="panel" id="reader-panel">
+        <h2>话术朗读</h2>
+        <div class="row wrap" id="folder-tabs"></div>
+        <div class="row">
+          <input id="new-folder-name" type="text" placeholder="新分组名称" />
+          <button id="folder-add">新建分组</button>
+          <button id="folder-rename">重命名当前分组</button>
+          <button id="folder-delete" class="danger">删除分组</button>
+        </div>
+
+        <div class="split">
+          <ul class="list items" id="item-list"></ul>
+          <div class="editor">
+            <input id="item-title" type="text" placeholder="话术标题" />
+            <textarea id="item-text" rows="8" placeholder="在这里写要朗读的话术，按逗号、顿号、分号或换行自动分段"></textarea>
+            <div class="row">
+              <button id="item-new">新建话术</button>
+              <button id="item-save" class="primary">保存话术</button>
+              <button id="item-delete" class="danger">删除话术</button>
+            </div>
+          </div>
+        </div>
+
+        <h3>分段</h3>
+        <ol class="segments" id="segment-list"></ol>
+
+        <div class="row">
+          <button id="reader-play" class="primary">从头朗读</button>
+          <button id="reader-prev">上一段</button>
+          <button id="reader-next">下一段</button>
+          <button id="reader-preview">试听当前段</button>
+          <button id="reader-stop" class="danger">停止朗读</button>
+        </div>
+        <div class="progress"><div id="reader-progress"></div></div>
+        <p class="hint" id="reader-hint">空格：开始/停止　←/→：上一段/下一段</p>
+      </section>
+
+      <section class="panel" id="voice-panel">
+        <h2>音色与输出</h2>
+        <label class="field">
+          <span>音色</span>
+          <select id="voice-select"></select>
+        </label>
+        <label class="field">
+          <span>自定义参考音频（可选）</span>
+          <input id="custom-reference" type="text" placeholder="选择自定义音色后填写 wav/mp3 路径" />
+        </label>
+        <label class="field">
+          <span>输出设备</span>
+          <select id="device-select"></select>
+        </label>
+        <div class="row">
+          <button id="device-test">播放测试音</button>
+          <button id="engine-start">启动语音引擎</button>
+          <button id="engine-stop">停止语音引擎</button>
+        </div>
+        <p class="hint" id="engine-message"></p>
+
+        <label class="field">
+          <span>语速 <b id="speed-value">1.00</b></span>
+          <input id="option-speed" type="range" min="0.75" max="1.35" step="0.05" value="1" />
+        </label>
+        <label class="field">
+          <span>语气</span>
+          <select id="option-stability">
+            <option value="stable">稳定</option>
+            <option value="natural">自然</option>
+            <option value="expressive">夸张</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>质量步数 <b id="steps-value">12</b>（越低越快）</span>
+          <input id="option-steps" type="range" min="6" max="25" step="1" value="12" />
+        </label>
+        <label class="field">
+          <span>音量 <b id="volume-value">1.00</b></span>
+          <input id="option-volume" type="range" min="0" max="2" step="0.05" value="1" />
+        </label>
+        <button id="settings-save" class="primary">保存设置</button>
+
+        <h2>播报队列</h2>
+        <div class="row">
+          <button id="queue-stop" class="danger">停止全部播报</button>
+          <span class="hint" id="queue-summary"></span>
+        </div>
+        <ul class="list" id="queue-list"></ul>
+      </section>
+    </main>
+
+    <div id="toast" class="toast hidden"></div>
+    <script src="/app.js"></script>
+  </body>
+</html>

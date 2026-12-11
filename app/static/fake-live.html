@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>本地测试直播间</title>
+    <style>
+      body {
+        margin: 0;
+        background: #101418;
+        color: #e8eef2;
+        font-family: "Microsoft YaHei UI", system-ui, sans-serif;
+        font-size: 14px;
+      }
+      header {
+        padding: 12px 16px;
+        border-bottom: 1px solid #263038;
+      }
+      .toolbar {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding: 10px 16px;
+      }
+      button {
+        background: #1c2329;
+        border: 1px solid #2c363e;
+        border-radius: 6px;
+        color: inherit;
+        padding: 6px 10px;
+        cursor: pointer;
+      }
+      #chat {
+        margin: 0 16px 16px;
+        padding: 8px;
+        border: 1px solid #263038;
+        border-radius: 8px;
+        min-height: 320px;
+      }
+      .row {
+        padding: 4px 0;
+      }
+      .nick {
+        color: #5ad1ff;
+        margin-right: 6px;
+      }
+      .anchor img {
+        width: 12px;
+        height: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <b>本地测试直播间</b>
+      <span>在线观众 128 · 人气榜 · 欢迎来到直播间</span>
+    </header>
+    <div class="toolbar">
+      <button onclick="emit('comment')">发弹幕</button>
+      <button onclick="emit('enter')">进场</button>
+      <button onclick="emit('like')">点赞</button>
+      <button onclick="emit('follow')">关注</button>
+      <button onclick="emit('gift')">送礼</button>
+      <button onclick="emit('anchor')">主播消息（应被忽略）</button>
+      <button onclick="finish()">模拟直播结束</button>
+      <button onclick="toggleAuto()">自动弹幕：开</button>
+    </div>
+    <div id="chat"></div>
+
+    <script>
+      const SAMPLES = {
+        comment: ['这个多少钱', '怎么买', '发什么快递', '有优惠吗', '尺码怎么选', '支持退货吗', '主播讲得不错'],
+        enter: ['进入了直播间', '来了'],
+        like: ['点赞了', '为主播点赞'],
+        follow: ['关注了主播'],
+        gift: ['送出了小心心', '送出了玫瑰'],
+      };
+      const NAMES = ['小明', '阿杰', '路人甲', '夜猫子', '小美', '张三', '李四'];
+      let auto = true;
+      let counter = 0;
+
+      function pick(list) {
+        return list[Math.floor(Math.random() * list.length)];
+      }
+
+      function emit(type) {
+        const chat = document.getElementById('chat');
+        const row = document.createElement('div');
+        row.className = 'row webcast-chatroom___item';
+        row.setAttribute('data-e2e', 'live-chat-message');
+
+        const nick = document.createElement('span');
+        nick.className = 'nick';
+        nick.setAttribute('data-e2e', 'user-nickname');
+        nick.textContent = type === 'anchor' ? '主播' : pick(NAMES);
+
+        const content = document.createElement('span');
+        content.className = 'webcast-chatroom___content-with-emoji-text';
+        content.setAttribute('data-e2e', 'comment-content');
+        content.textContent =
+          type === 'anchor' ? '欢迎大家来到直播间' : `${pick(SAMPLES[type] || SAMPLES.comment)}`;
+        if (type === 'anchor') {
+          const badge = document.createElement('img');
+          // The collector recognises anchor messages by this marker in the
+          // badge image URL; the file itself does not need to be an image.
+          badge.src = '/style.css?webcast_anchor_badge=1';
+          row.classList.add('anchor');
+          row.appendChild(badge);
+        }
+
+        row.appendChild(nick);
+        row.appendChild(content);
+        chat.appendChild(row);
+        counter += 1;
+        if (chat.children.length > 60) chat.removeChild(chat.firstChild);
+      }
+
+      function finish() {
+        document.querySelector('header span').textContent = '当前直播已结束';
+        auto = false;
+        document.querySelector('button[onclick="toggleAuto()"]').textContent = '自动弹幕：关';
+      }
+
+      function toggleAuto() {
+        auto = !auto;
+        document.querySelector('button[onclick="toggleAuto()"]').textContent = `自动弹幕：${auto ? '开' : '关'}`;
+      }
+
+      setInterval(() => {
+        if (!auto) return;
+        emit(pick(['comment', 'comment', 'comment', 'enter', 'like', 'follow', 'gift']));
+      }, 2500);
+    </script>
+  </body>
+</html>
